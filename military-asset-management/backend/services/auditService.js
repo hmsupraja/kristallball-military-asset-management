@@ -7,3 +7,5 @@ export const createAuditLog = async (userId, action, details) => {
     [userId, action, details]
   );
 };
+
+export const audit = createAuditLog;

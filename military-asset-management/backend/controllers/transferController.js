@@ -92,3 +92,66 @@ export const createTransfer = async (req, res) => {
     client.release();
   }
 };
+export const listTransfers = async (req, res) => {
+  try {
+    const { baseId, equipmentTypeId } = req.query;
+
+    let query = `
+      SELECT
+        t.id,
+        t.source_base_id AS "sourceBaseId",
+        sb.name AS "sourceBaseName",
+        t.destination_base_id AS "destinationBaseId",
+        db.name AS "destinationBaseName",
+        t.equipment_type_id AS "equipmentTypeId",
+        et.name AS "equipmentTypeName",
+        t.quantity,
+        t.status,
+        t.timestamp,
+        t.initiated_by AS "initiatedBy"
+      FROM transfers t
+      JOIN bases sb ON sb.id = t.source_base_id
+      JOIN bases db ON db.id = t.destination_base_id
+      JOIN equipment_types et ON et.id = t.equipment_type_id
+      WHERE 1 = 1
+    `;
+
+    const params = [];
+
+    if (baseId) {
+      params.push(Number(baseId));
+      query += `
+        AND (
+          t.source_base_id = $${params.length}
+          OR t.destination_base_id = $${params.length}
+        )
+      `;
+    }
+
+    if (equipmentTypeId) {
+      params.push(Number(equipmentTypeId));
+      query += ` AND t.equipment_type_id = $${params.length}`;
+    }
+
+    // Base Commanders can only see transfers involving their base
+    if (req.user.role === "BASE_COMMANDER") {
+      params.push(req.user.baseId);
+      query += `
+        AND (
+          t.source_base_id = $${params.length}
+          OR t.destination_base_id = $${params.length}
+        )
+      `;
+    }
+
+    query += ` ORDER BY t.timestamp DESC`;
+
+    const result = await db.query(query, params);
+
+    return res.status(200).json(result.rows);
+  } catch (error) {
+    return res.status(500).json({
+      error: error.message
+    });
+  }
+};
